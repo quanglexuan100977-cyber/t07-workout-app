@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e1116">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<title>T07 Student Workout - AI</title>
+<meta name="claude:search" content="Ứng dụng T07 Student Workout cho sinh viên, bằng tiếng Việt, dùng trên máy tính và điện thoại. Chọn hoặc nhờ AI tạo bài tập, tập theo đồng hồ đếm giờ có giọng nói, hỏi huấn luyện viên AI, gợi ý bữa ăn và xem lịch sử tập. Có thử thách 28 và 14 ngày, cẩm nang thể thao, xuất CSV. Nền tối, màu xanh chanh.">
+<style>
+:root{--bg:#0e1116;--card:#181d25;--line:#2a323d;--tx:#eef2f6;--mu:#93a0af;--ac:#c6f24e;--on:#141a05}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.55 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:20px 16px 100px}
+h1{font-size:26px;line-height:1.2}h2{font-size:18px;margin:22px 0 10px}
+.mu{color:var(--mu);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:10px}
+button,input,select{font:inherit;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px 14px}
+button{cursor:pointer}button:disabled{opacity:.5}
+.p{background:var(--ac);color:var(--on);border:0;font-weight:700}
+.w{width:100%}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>.g{flex:1;min-width:0}
+label{display:block;font-size:13px;color:var(--mu)}label input,label select{width:100%;margin-top:4px;color:var(--tx)}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.stat b{display:block;font-size:24px;color:var(--ac)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--line);padding:6px}
+nav button{flex:1;max-width:112px;border:0;background:none;color:var(--mu);font-size:12px;padding:6px 0}
+nav button span{display:block;font-size:20px}nav button.on{color:var(--ac)}
+section{display:none}section.on{display:block}
+.msg{padding:10px 14px;border-radius:16px;margin:8px 0;white-space:pre-wrap;background:var(--card)}
+.msg.me{background:var(--ac);color:var(--on);margin-left:15%}
+.out{white-space:pre-wrap}.out:empty{display:none}
+#player{position:fixed;inset:0;background:var(--bg);z-index:5;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px}
+#pIcon{font-size:72px}#pTime{font-size:96px;font-weight:800;color:var(--ac);font-variant-numeric:tabular-nums;line-height:1}
+.brand{display:none}
+nav button{min-width:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.chips button.on{background:var(--ac);color:var(--on)}
+.meter{height:8px;background:var(--line);border-radius:8px;margin:10px 0;overflow:hidden}.meter i{display:block;height:100%;background:var(--ac)}
+.check{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--tx);padding:6px 0}.check input{width:auto;margin:0}
+textarea{font:inherit}
+@media(min-width:900px){
+ body{padding-left:220px}
+ main{max-width:1000px;padding:32px 32px 60px}
+ nav{top:0;bottom:0;right:auto;width:220px;flex-direction:column;justify-content:flex-start;gap:4px;border-top:0;border-right:1px solid var(--line);padding:20px 12px}
+ nav button{flex:none;max-width:none;display:flex;gap:12px;align-items:center;font-size:15px;padding:11px 12px}
+ .brand{display:block;color:var(--ac);font-weight:800;font-size:20px;padding:0 12px 16px}
+ #plans,#saved,#challenges{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+ #plans .card,#saved .card,#challenges .card{margin:0}
+}
+</style>
+</head>
+<body>
+<main>
+<section id="home" class="on">
+ <p class="mu" id="date"></p>
+ <h1>Hôm nay tập một chút nhé 💪</h1>
+ <div class="grid" style="margin-top:16px">
+  <div class="card stat"><b id="sStreak">0</b><span class="mu">ngày liên tiếp</span></div>
+  <div class="card stat"><b id="sWeek">0</b><span class="mu">buổi trong 7 ngày</span></div>
+  <div class="card stat"><b id="sMin">0</b><span class="mu">phút đã tập</span></div>
+ </div>
+ <div class="card">
+  <b>✨ AI tạo buổi tập cho bạn</b>
+  <p class="mu">Ví dụ: "10 phút, phòng ký túc nhỏ, không nhảy vì sợ ồn"</p>
+  <div class="row" style="margin-top:10px"><input class="g" id="want" placeholder="Hôm nay bạn muốn tập gì?"><button class="p" id="gen">Tạo</button></div>
+  <p class="mu" id="genMsg"></p>
+ </div>
+ <h2>Thử thách dài ngày</h2>
+ <div id="challenges"></div>
+ <h2>Chương trình tập</h2>
+ <div id="plans"></div>
+</section>
+
+<section id="custom">
+ <h1>Tự chọn buổi tập</h1>
+ <div class="card" style="margin-top:14px">
+  <label>Tên buổi tập<input id="cName" value="Buổi tập của tôi"></label>
+  <div class="grid" style="margin-top:10px">
+   <label>Tập (giây)<select id="cWork"><option>25</option><option selected>35</option><option>45</option><option>60</option></select></label>
+   <label>Nghỉ (giây)<select id="cRest"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label>
+   <label>Số vòng<select id="cRounds"><option>1</option><option selected>2</option><option>3</option></select></label>
+  </div>
+  <div id="catalog" style="margin-top:10px"></div>
+  <div class="row"><button id="cSave">Lưu</button><button class="p" id="cStart">▶ Bắt đầu</button></div>
+  <p class="mu" id="cMsg"></p>
+ </div>
+ <h2>Đã lưu</h2>
+ <div id="saved"></div>
+</section>
+
+<section id="sport">
+ <h1>Cẩm nang thể thao</h1>
+ <div class="chips" id="sportChips"></div>
+ <div class="card"><h2 style="margin-top:0" id="spName"></h2><p id="spText"></p></div>
+ <div class="row"><input class="g" id="spAsk" placeholder="Hỏi luật chơi, dụng cụ, bài bổ trợ..."><button class="p" id="spGo">✨ Hỏi AI</button></div>
+ <div class="card out" id="spOut" style="margin-top:10px"></div>
+</section>
+
+<section id="coach">
+ <h1>Huấn luyện viên AI</h1>
+ <p class="mu">Hỏi về kỹ thuật, lịch tập, thể thao. AI có thể sai và không thay thế bác sĩ.</p>
+ <div id="chat"></div>
+ <div class="row" style="margin-top:10px"><input class="g" id="ask" placeholder="Nhập câu hỏi..."><button class="p" id="send">Gửi</button></div>
+</section>
+
+<section id="food">
+ <h1>Ăn uống</h1>
+ <p class="mu">Gợi ý thực đơn 1 hoặc 7 ngày, hợp túi tiền sinh viên.</p>
+ <div class="card" style="margin-top:14px"><b>Nguyên tắc ăn uống</b><ul style="padding-left:18px">
+  <li>Ăn đa dạng, có rau xanh và trái cây.</li><li>Có nguồn đạm trong các bữa.</li><li>Uống nước đều, nhất là khi vận động.</li><li>Không bỏ bữa.</li><li>Ưu tiên thực phẩm an toàn, hạn chế đồ nhiều đường.</li></ul></div>
+ <div class="card">
+  <label>Mục tiêu<select id="goal"><option>Ăn cân bằng</option><option>Tăng sức bền</option><option>Tăng cơ lành mạnh</option></select></label>
+  <label style="margin:10px 0">Số ngày<select id="days"><option>1</option><option>7</option></select></label>
+  <label>Ngân sách một ngày<select id="budget"><option>Khoảng 60.000đ</option><option>Khoảng 100.000đ</option><option>Thoải mái</option></select></label>
+  <label style="margin-top:10px">Món không ăn được hoặc ghi chú<input id="note" placeholder="Ví dụ: không ăn hải sản"></label>
+  <button class="p w" id="meal" style="margin-top:12px">✨ Gợi ý thực đơn</button>
+ </div>
+ <div class="card out" id="mealOut"></div>
+</section>
+
+<section id="me">
+ <h1>Của tôi</h1>
+ <div class="card" style="margin-top:14px">
+  <div id="guest">
+   <b>Tài khoản</b>
+   <p class="mu">Đăng nhập để đồng bộ giữa các thiết bị và dùng AI.</p>
+   <label style="margin-top:8px">Tên đăng nhập<input id="user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="3-30 ký tự: a-z, 0-9, _ ."></label>
+   <label style="margin-top:8px">Mật khẩu<input id="pass" type="password" autocomplete="current-password" placeholder="Ít nhất 8 ký tự"></label>
+   <label style="margin-top:8px" id="againBox" hidden>Nhập lại mật khẩu<input id="again" type="password" autocomplete="new-password"></label>
+   <div class="row" style="margin-top:12px"><button class="p" id="enter">Đăng nhập</button><button id="mode">Tạo tài khoản mới</button></div>
+  </div>
+  <div id="member" hidden><b id="who"></b><p class="mu" id="sync"></p><button id="logout">Đăng xuất</button></div>
+  <p class="mu" id="authMsg" role="status"></p>
+ </div>
+ <div class="card" style="margin-top:14px">
+  <div class="grid">
+   <label>Tuổi<input id="age" type="number" inputmode="numeric"></label>
+   <label>Cân nặng (kg)<input id="kg" type="number" inputmode="decimal"></label>
+   <label>Cao (cm)<input id="cm" type="number" inputmode="numeric"></label>
+  </div>
+  <p id="bmi" class="mu" style="margin-top:10px"></p>
+  <label style="margin-top:10px">Họ tên / Mã sinh viên<input id="name"></label>
+  <label class="check" style="margin-top:10px"><input type="checkbox" id="voice" checked> Giọng nói hướng dẫn</label>
+  <label>Tốc độ đọc<input type="range" id="rate" min="0.75" max="1.35" step="0.05" value="1.05"></label>
+  <button id="test">🎧 Nghe thử</button>
+  <p class="mu">Khi chưa đăng nhập, dữ liệu chỉ lưu trên thiết bị này.</p>
+ </div>
+ <h2>Lịch sử tập</h2>
+ <div class="row" style="margin-bottom:10px"><button id="csv" hidden>⬇ Xuất CSV</button><button id="wipe">Xóa lịch sử</button></div>
+ <div id="hist"></div>
+</section>
+</main>
+
+<nav>
+ <div class="brand">T07 Workout</div>
+ <button data-t="home" class="on"><span>🏠</span>Tập</button>
+ <button data-t="custom"><span>⚡</span>Tự chọn</button>
+ <button data-t="sport"><span>🏅</span>Thể thao</button>
+ <button data-t="food"><span>🥗</span>Ăn uống</button>
+ <button data-t="coach"><span>🤖</span>Hỏi AI</button>
+ <button data-t="me"><span>📊</span>Của tôi</button>
+</nav>
+
+<div id="player" role="dialog" aria-label="Đang tập">
+ <p class="mu" id="pStep"></p>
+ <div id="pIcon"></div>
+ <h1 id="pName"></h1>
+ <p class="mu" id="pTip"></p>
+ <div id="pTime"></div>
+ <div class="row"><button id="pPause">Tạm dừng</button><button id="pSkip">Bỏ qua</button><button id="pStop">Thoát</button></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const EX={
+ warm:["🚶","Khởi động tại chỗ","Di chuyển nhẹ, thở đều, làm nóng cơ thể"],
+ squat:["🦵","Squat cơ bản","Chân rộng bằng vai, đẩy hông ra sau"],
+ wall:["🧱","Chống đẩy tường","Đặt tay lên tường, gập khuỷu rồi đẩy lại"],
+ stretch:["🌿","Giãn cơ nhẹ","Thực hiện chậm, không kéo quá mức thoải mái"],
+ jack:["🤸","Jumping Jacks","Bật tách chân, đưa tay qua đầu"],
+ lunge:["🚀","Lunge luân phiên","Bước một chân lên, hạ có kiểm soát rồi đổi bên"],
+ plank:["🧘","Plank","Thân thành đường thẳng, thở đều"],
+ climb:["⛰️","Mountain Climbers chậm","Luân phiên đưa gối về trước"],
+ burpee:["🔥","Burpee điều chỉnh","Theo nhịp phù hợp, có thể bỏ bật nhảy"],
+ slow:["🐢","Squat nhịp chậm","Xuống và lên từ từ, giữ gối ổn định"],
+ tap:["✋","Plank shoulder tap","Ở tư thế plank, lần lượt chạm vai đối diện"],
+ cool:["🍃","Giãn cơ sau tập","Thả lỏng nhẹ nhàng"],
+ crunch:["💥","Gập bụng","Không kéo cổ"],
+ bird:["🐦","Bird dog","Vươn tay chân đối diện, giữ hông yên"],
+ bridge:["🌉","Nâng hông","Siết mông ở điểm cao nhất"]
+};
+const P=(name,level,ex,rounds=1)=>({name,level,ex,rounds,work:35,rest:15});
+let PLANS=[
+ P("Người mới bắt đầu","Người mới",["warm","squat","wall","stretch"]),
+ P("Trung bình","Trung bình",["jack","lunge","plank","climb"]),
+ P("Nâng cao","Nâng cao",["burpee","slow","tap","cool"])
+];
+const SPORTS={
+ "Bóng đá":"Khởi động trước khi chơi; luyện chuyền, khống chế bóng và phối hợp đồng đội. Tuân thủ luật thi đấu và dùng giày phù hợp.",
+ "Cầu lông":"Luyện cầm vợt, di chuyển bước nhỏ, giao cầu và đánh cầu đúng kỹ thuật. Khởi động cổ tay, vai và cổ chân.",
+ "Bóng chuyền":"Luyện chuyền, đệm và phát bóng. Giữ khoảng cách an toàn khi di chuyển trên sân.",
+ "Bóng rổ":"Luyện dẫn bóng, chuyền và ném rổ. Chú ý quan sát và phối hợp nhóm.",
+ "Chạy bộ":"Bắt đầu với tốc độ dễ chịu, tăng thời lượng từ từ, chọn giày phù hợp và uống đủ nước."
+};
+const CH=[
+ {days:28,name:"Thử thách toàn thân",sets:[["warm","squat","wall","stretch"],["jack","lunge","plank","cool"],["warm","bridge","bird","stretch"]]},
+ {days:14,name:"Thử thách cơ bụng",sets:[["warm","crunch","plank","stretch"],["bird","bridge","tap","cool"]]}
+];
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{const t=JSON.stringify(v);if(localStorage.getItem(k)===t)return;localStorage.setItem(k,t);changed()}catch(e){}};
+let hist=load("nt_hist",[]),prof=load("nt_prof",{}),mine=load("nt_mine",[]),done=load("nt_ch",{});
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const mins=p=>Math.max(1,Math.round(p.ex.length*p.rounds*(p.work+p.rest)/60));
+
+function planCard(p){
+ const c=el("div","card row"),info=el("div","g");
+ info.append(el("b",null,p.name),el("div","mu",`${p.level} · ${mins(p)} phút · ${p.ex.length} động tác × ${p.rounds} vòng`));
+ const b=el("button","p","Bắt đầu");b.onclick=()=>start(p);
+ c.append(info,b);return c;
+}
+function render(){
+ $("plans").replaceChildren(...PLANS.map(planCard));
+ $("challenges").replaceChildren(...CH.map(c=>{
+  const n=Math.min(done[c.days]||0,c.days),card=el("div","card"),m=el("div","meter"),i=el("i");
+  i.style.width=n/c.days*100+"%";m.append(i);
+  const b=el("button","p",n>=c.days?"Làm lại":"Tập ngày "+(n+1));
+  b.onclick=()=>{if(n>=c.days){done[c.days]=0;save("nt_ch",done);render();return}
+   start({...P(`${c.name} · ngày ${n+1}`,"",c.sets[n%c.sets.length],1+Math.floor(n/c.days*2)),challenge:c.days,day:n+1})};
+  card.append(el("b",null,`${c.name} ${c.days} ngày`),el("div","mu",`Đã xong ${n}/${c.days} ngày`),m,b);return card;
+ }));
+ $("saved").replaceChildren(...(mine.length?mine.map((p,i)=>{const c=planCard(p),x=el("button",null,"✕");x.setAttribute("aria-label","Xóa");x.onclick=()=>{mine.splice(i,1);save("nt_mine",mine);render()};c.append(x);return c}):[el("p","mu","Chưa có buổi tập nào được lưu.")]));
+ const days=new Set(hist.map(h=>new Date(h.at).toDateString()));
+ const d=new Date();if(!days.has(d.toDateString()))d.setDate(d.getDate()-1);
+ let s=0;while(days.has(d.toDateString())){s++;d.setDate(d.getDate()-1)}
+ $("sStreak").textContent=s;
+ $("sWeek").textContent=hist.filter(h=>Date.now()-h.at<6048e5).length;
+ $("sMin").textContent=hist.reduce((a,h)=>a+h.min,0);
+ $("hist").replaceChildren(...(hist.length?hist.slice(-30).reverse().map(h=>el("div","card",`${new Date(h.at).toLocaleDateString("vi-VN")} · ${h.name} · ${h.min} phút`)):[el("p","mu","Chưa có buổi tập nào.")]));
+}
+
+function say(t){
+ if(!$("voice").checked)return;
+ try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="vi-VN";u.rate=+$("rate").value;speechSynthesis.speak(u)}catch(e){}
+}
+let run=null;
+function start(p){
+ const steps=[{t:5,ready:true,id:p.ex[0]}];
+ for(let r=0;r<p.rounds;r++)p.ex.forEach((id,i)=>{
+  if(r||i)steps.push({t:p.rest,rest:true,id});
+  steps.push({t:p.work,id});
+ });
+ run={p,steps,i:0,left:0,paused:false,active:0};
+ $("player").style.display="flex";$("pPause").textContent="Tạm dừng";
+ show();run.timer=setInterval(tick,1000);
+}
+function show(){
+ const s=run.steps[run.i],[icon,name,tip]=EX[s.id];
+ run.left=s.t;
+ const label=s.ready?"Chuẩn bị":s.rest?"Nghỉ · tiếp theo":"Tập";
+ $("pStep").textContent=`${label} (${run.i+1}/${run.steps.length})`;
+ $("pIcon").textContent=s.rest?"😮‍💨":icon;$("pName").textContent=name;$("pTip").textContent=tip;$("pTime").textContent=run.left;
+ say(s.ready?"Chuẩn bị. "+name:s.rest?"Nghỉ. Tiếp theo, "+name:"Bắt đầu. "+name);
+}
+function tick(){
+ if(run.paused)return;
+ const s=run.steps[run.i];if(!s.rest&&!s.ready)run.active++;
+ if(--run.left<=0)return next();
+ $("pTime").textContent=run.left;
+}
+function next(){if(++run.i<run.steps.length)show();else finish()}
+function finish(){
+ const min=Math.round(run.active/60);
+ const full=run.i>=run.steps.length;
+ if(min){hist.push({at:Date.now(),name:run.p.name,min});save("nt_hist",hist)}
+ if(full&&run.p.challenge){done[run.p.challenge]=run.p.day;save("nt_ch",done)}
+ if(full)say("Hoàn thành. Làm tốt lắm.");close_();render();
+}
+function close_(){clearInterval(run.timer);run=null;$("player").style.display="none"}
+$("pPause").onclick=()=>{run.paused=!run.paused;$("pPause").textContent=run.paused?"Tiếp tục":"Tạm dừng"};
+$("pSkip").onclick=next;
+$("pStop").onclick=()=>{finish()};
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("nav button,section").forEach(e=>e.classList.remove("on"));
+ b.classList.add("on");$(b.dataset.t).classList.add("on");scrollTo(0,0);
+});
+
+function profile(){
+ for(const k of["age","kg","cm"])prof[k]=$(k).value;
+ save("nt_prof",prof);
+ const b=prof.kg/((prof.cm/100)**2);
+ if(!(prof.kg>0&&prof.cm>0)){$("bmi").textContent="Nhập cân nặng và chiều cao để xem BMI.";return}
+ let t="BMI: "+b.toFixed(1);
+ if(prof.age>=18)t+=" · "+(b<18.5?"Thiếu cân":b<23?"Bình thường":b<25?"Thừa cân":"Béo phì")+" (ngưỡng châu Á)";
+ else t+=" · Dưới 18 tuổi cần đối chiếu theo tuổi và giới tính, hãy hỏi y tế trường hoặc bác sĩ.";
+ $("bmi").textContent=t;
+}
+$("name").value=prof.name??"";$("name").oninput=()=>{prof.name=$("name").value;save("nt_prof",prof)};
+$("voice").checked=prof.voice??true;$("voice").onchange=()=>{prof.voice=$("voice").checked;save("nt_prof",prof)};
+$("rate").value=prof.rate??1.05;$("rate").onchange=()=>{prof.rate=$("rate").value;save("nt_prof",prof)};
+$("test").onclick=()=>say("Xin chào, mình là huấn luyện viên của bạn.");
+
+$("catalog").replaceChildren(...Object.entries(EX).map(([k,v])=>{const l=el("label","check"),c=el("input");c.type="checkbox";c.value=k;l.append(c,v[0]+" "+v[1]);return l}));
+function custom(){
+ const ex=[...document.querySelectorAll("#catalog input:checked")].map(c=>c.value);
+ $("cMsg").textContent=ex.length?"":"Hãy chọn ít nhất một động tác.";
+ return ex.length?{name:$("cName").value.trim()||"Buổi tập của tôi",level:"Tự chọn",ex,work:+$("cWork").value,rest:+$("cRest").value,rounds:+$("cRounds").value}:null;
+}
+$("cStart").onclick=()=>{const p=custom();if(p)start(p)};
+$("cSave").onclick=()=>{const p=custom();if(p){mine.unshift(p);save("nt_mine",mine);render();$("cMsg").textContent="Đã lưu."}};
+
+let sport="Bóng đá";
+function showSport(n){sport=n;$("spName").textContent=n;$("spText").textContent=SPORTS[n];$("spOut").textContent="";
+ [...$("sportChips").children].forEach(b=>b.classList.toggle("on",b.textContent===n))}
+$("sportChips").replaceChildren(...Object.keys(SPORTS).map(n=>{const b=el("button",null,n);b.onclick=()=>showSport(n);return b}));
+showSport(sport);
+$("spGo").onclick=async()=>{
+ const o=$("spOut"),n=sport;$("spGo").disabled=true;o.textContent="Đang nghĩ...";
+ const put=t=>{if(n===sport)o.textContent=t};
+ try{const s=await ai();
+  const{text}=await s(`${RULES()}\nMôn: ${n}. Câu hỏi: ${$("spAsk").value.trim()||"Luật chơi cơ bản, dụng cụ cần có và 3 bài tập bổ trợ"}`,{cache:false,onText:({text})=>put(text)});
+  put(text);
+ }catch(e){put(why(e))}
+ $("spGo").disabled=false;
+};
+
+const dl=(name,blob)=>{const a=el("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$("csv").hidden=false;
+$("csv").onclick=async()=>{
+ const q=v=>{let t=String(v);if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+ const rows=[["Ngày","Buổi tập","Phút"],...hist.map(h=>[new Date(h.at).toLocaleString("vi-VN"),h.name,h.min])];
+ try{await dl("lich-su-tap.csv",new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\n")],{type:"text/csv"}))}catch(e){}
+};
+let armed=false;
+$("wipe").onclick=()=>{
+ if(!armed){armed=true;$("wipe").textContent="Bấm lần nữa để xóa";setTimeout(()=>{armed=false;$("wipe").textContent="Xóa lịch sử"},3000);return}
+ hist=[];save("nt_hist",hist);armed=false;$("wipe").textContent="Xóa lịch sử";render();
+};
+
+for(const k of["age","kg","cm"]){$(k).value=prof[k]??"";$(k).oninput=profile}
+
+const RULES=()=>`Bạn là huấn luyện viên thể chất cho học sinh, sinh viên Việt Nam. Trả lời bằng tiếng Việt, ngắn gọn, văn bản thuần không markdown. Người dùng: tuổi ${prof.age||"chưa rõ"}, ${prof.kg||"?"} kg, ${prof.cm||"?"} cm. Không khuyên ăn kiêng khắc nghiệt, nhịn ăn, chất giảm cân hay tăng cơ; không đặt mục tiêu calo cho người dưới 18 hoặc chưa rõ tuổi. Nếu người dùng có dấu hiệu rối loạn ăn uống thì không đưa con số, hãy quan tâm và khuyên gặp chuyên gia. Đau ngực, choáng, chấn thương: khuyên dừng tập và đi khám.`;
+const ERR={login:"Hãy đăng nhập ở mục Của tôi để dùng AI.",not_granted:"Bạn chưa cho phép dùng AI trên trang này.",rate_limited:"Đang quá tải hoặc hết lượt dùng, thử lại sau nhé.",sampling_disabled:"Tài khoản này chưa dùng được AI."};
+const why=e=>ERR[e?.code]||"AI chưa phản hồi được, hãy thử lại.";
+async function sample(input,opts={}){
+ const messages=typeof input==="string"?[{role:"user",content:input}]:input;
+ const r=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages})});
+ if(!r.ok)throw{code:r.status===401?"login":r.status===429?"rate_limited":"upstream_error"};
+ const{text}=await r.json();opts.onText?.({text});return{text};
+}
+sample.json=async i=>{const{text}=await sample(i);return JSON.parse(text.slice(text.indexOf("{"),text.lastIndexOf("}")+1))};
+async function ai(){return sample}
+$("gen").onclick=async()=>{
+ const want=$("want").value.trim()||"một buổi toàn thân vừa sức";
+ $("gen").disabled=true;$("genMsg").textContent="AI đang soạn bài...";
+ try{
+  const s=await ai();
+  const r=await s.json(`${RULES()}
+Soạn một buổi tập theo yêu cầu: "${want}".
+Chỉ dùng các mã động tác sau: ${Object.entries(EX).map(([k,v])=>k+"="+v[1]).join(", ")}.
+Chỉ trả về JSON: {"name":string,"level":"Người mới"|"Trung bình"|"Nâng cao","work":số giây 20-60,"rest":số giây 10-60,"rounds":1-4,"ex":[mã, 3-8 động tác]}`,{cache:false});
+  const num=(v,a,b,d)=>Math.min(b,Math.max(a,Math.round(+v)||d));
+  const ex=(r.ex||[]).filter(k=>Object.hasOwn(EX,k)).slice(0,8);
+  if(!ex.length)throw{};
+  PLANS.unshift({name:"✨ "+String(r.name||"Bài của bạn"),level:String(r.level||"Người mới"),work:num(r.work,20,60,35),rest:num(r.rest,10,60,15),rounds:num(r.rounds,1,4,2),ex});
+  render();$("genMsg").textContent="Đã thêm vào đầu danh sách bên dưới.";
+ }catch(e){$("genMsg").textContent=why(e)}
+ $("gen").disabled=false;
+};
+
+const turns=[];
+function bubble(cls,t){const b=el("div","msg "+cls,t);$("chat").append(b);b.scrollIntoView({block:"nearest"});return b}
+$("send").onclick=async()=>{
+ const q=$("ask").value.trim();if(!q||$("send").disabled)return;
+ $("ask").value="";$("send").disabled=true;
+ bubble("me",q);const b=bubble("","Đang nghĩ...");
+ try{
+  const s=await ai();
+  const msgs=[{role:"user",content:RULES()},...turns.slice(-10),{role:"user",content:q}];
+  const{text}=await s(msgs,{cache:false,onText:({text})=>b.textContent=text});
+  b.textContent=text;turns.push({role:"user",content:q},{role:"assistant",content:text});
+ }catch(e){b.textContent=why(e);$("ask").value=q}
+ $("send").disabled=false;
+};
+$("ask").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)$("send").click()};
+$("want").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing&&!$("gen").disabled)$("gen").click()};
+
+$("meal").onclick=async()=>{
+ const o=$("mealOut");$("meal").disabled=true;o.textContent="Đang soạn thực đơn...";
+ try{
+  const s=await ai();
+  const{text}=await s(`${RULES()}
+Gợi ý thực đơn ${$("days").value} ngày (sáng, trưa, tối, bữa phụ) đủ chất, món Việt dễ mua, mỗi bữa một dòng. Mục tiêu: ${$("goal").value}. Ngân sách: ${$("budget").value}. Ghi chú: ${$("note").value||"không"}. Không ghi số calo.`,{cache:false,onText:({text})=>o.textContent=text});
+  o.textContent=text;
+ }catch(e){o.textContent=why(e)}
+ $("meal").disabled=false;
+};
+
+$("date").textContent=new Date().toLocaleDateString("vi-VN",{weekday:"long",day:"numeric",month:"long"});
+render();profile();
+const KEYS={nt_hist:[],nt_prof:{},nt_mine:[],nt_ch:{}};
+let user=load("nt_user",null),timer;
+const local=()=>Object.fromEntries(Object.entries(KEYS).map(([k,d])=>[k,load(k,d)]));
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const write=data=>Object.keys(KEYS).forEach(k=>put(k,data[k]??KEYS[k]));
+async function api(path,method="GET",body){
+ const r=await fetch(path,{method,headers:body?{"Content-Type":"application/json"}:{},body:body&&JSON.stringify(body)});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw{status:r.status,code:j.error};
+ return j;
+}
+function changed(){if(!user)return;put("nt_dirty",true);clearTimeout(timer);timer=setTimeout(push,800)}
+async function push(){
+ if(!user)return true;
+ const sent=JSON.stringify(local());
+ try{await api("/api/data","PUT",{username:user,data:JSON.parse(sent)});
+  if(JSON.stringify(local())===sent){put("nt_dirty",false);$("sync").textContent="Đã đồng bộ."}
+  return true;
+ }catch(e){if(e.status===401)expired();else $("sync").textContent="Chưa đồng bộ được, sẽ thử lại khi có mạng.";return false}
+}
+function showUser(){$("guest").hidden=!!user;$("member").hidden=!user;if(user)$("who").textContent="Xin chào, "+user}
+function expired(){user=null;put("nt_user",null);showUser();$("authMsg").textContent="Phiên đăng nhập đã hết, hãy đăng nhập lại."}
+async function pull(){
+ if(!user)return;
+ if(load("nt_dirty",false))return push();
+ try{const r=await api("/api/data");
+  if(r.username!==user)return expired();
+  const before=JSON.stringify(local());
+  if(!r.data||run||load("nt_dirty",false))return;
+  write(r.data);
+  if(JSON.stringify(local())!==before)location.reload();else $("sync").textContent="Đã đồng bộ.";
+ }catch(e){if(e.status===401)expired()}
+}
+// gộp dữ liệu đang có trên máy (chế độ khách) vào tài khoản khi đăng nhập
+function merge(a,b){
+ const uniq=(list,key)=>[...new Map(list.map(x=>[key(x),x])).values()];
+ const ch={...b.nt_ch};for(const[k,v]of Object.entries(a.nt_ch||{}))ch[k]=Math.max(v,ch[k]||0);
+ return{nt_hist:uniq([...(b.nt_hist||[]),...a.nt_hist],x=>x.at).sort((x,y)=>x.at-y.at),
+  nt_mine:uniq([...(b.nt_mine||[]),...a.nt_mine],x=>JSON.stringify(x)),
+  nt_ch:ch,nt_prof:{...a.nt_prof,...b.nt_prof}};
+}
+async function derive(name,pass){
+ const enc=new TextEncoder(),k=await crypto.subtle.importKey("raw",enc.encode(pass),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:enc.encode("t07:"+name),iterations:310000},k,256);
+ return[...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+let signup=false;
+$("mode").onclick=()=>{signup=!signup;$("againBox").hidden=!signup;$("enter").textContent=signup?"Đăng ký":"Đăng nhập";$("mode").textContent=signup?"Tôi đã có tài khoản":"Tạo tài khoản mới";$("authMsg").textContent=""};
+const AUTH={taken:"Tên này đã có người dùng.",wrong:"Sai tên đăng nhập hoặc mật khẩu.",locked:"Sai quá nhiều lần, thử lại sau 15 phút."};
+$("enter").onclick=async()=>{
+ const name=$("user").value.trim().toLowerCase(),pass=$("pass").value,say_=t=>$("authMsg").textContent=t;
+ if(!/^[a-z0-9_.]{3,30}$/.test(name))return say_("Tên đăng nhập gồm 3-30 ký tự: a-z, 0-9, _ hoặc dấu chấm.");
+ if(pass.length<8)return say_("Mật khẩu cần ít nhất 8 ký tự.");
+ if(signup&&pass!==$("again").value)return say_("Hai mật khẩu chưa khớp.");
+ $("enter").disabled=true;say_("Đang xử lý...");
+ try{
+  await api(signup?"/api/register":"/api/login","POST",{username:name,key:await derive(name,pass)});
+  const r=await api("/api/data");
+  write(merge(local(),r.data||{}));
+  user=name;put("nt_user",name);put("nt_dirty",true);
+  await push();location.reload();
+ }catch(e){say_(AUTH[e.code]||"Không kết nối được máy chủ, hãy thử lại.");$("enter").disabled=false}
+};
+$("pass").onkeydown=$("again").onkeydown=e=>{if(e.key==="Enter")$("enter").click()};
+$("logout").onclick=async()=>{
+ $("logout").disabled=true;
+ // đẩy dữ liệu lên trước, rồi xóa khỏi máy để người khác không thấy
+ try{if(load("nt_dirty",false)&&!await push())throw 0;
+  await api("/api/logout","POST",{});
+  for(const k of[...Object.keys(KEYS),"nt_user","nt_dirty"])localStorage.removeItem(k);
+  location.reload();
+ }catch(e){$("authMsg").textContent="Cần có mạng để đăng xuất mà không mất dữ liệu.";$("logout").disabled=false}
+};
+addEventListener("online",()=>{if(load("nt_dirty",false))push()});
+showUser();pull();
+
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js");
+</script>
+</body>
+</html>
